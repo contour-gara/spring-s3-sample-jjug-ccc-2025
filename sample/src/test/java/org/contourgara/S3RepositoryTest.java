@@ -28,6 +28,8 @@ class S3RepositoryTest {
     static final String REGION = "ap-northeast-1";
     static final String ACCESS_KEY_ID = "test";
     static final String SECRET_KEY = "test";
+    // compose.yml と同じイメージを組み立てるため、compose.yml の AWS_EMULATOR_VERSION と同じ値にする。
+    static final String AWS_EMULATOR_VERSION = "1.0.1046";
 
     // Dockerfile を置かずに、compose.yml と同一のイメージをテストコード内で組み立てる。
     // テスト終了時にイメージを保持して次回テストでの RPM 再ダウンロードを防ぐため、第 2 引数を false とする。
@@ -36,7 +38,7 @@ class S3RepositoryTest {
             new ImageFromDockerfile("spring-s3-sample-aws-emulator", false)
                     .withDockerfileFromBuilder(builder -> builder
                             .from("public.ecr.aws/amazonlinux/amazonlinux:2023-minimal")
-                            .run("curl -fsSL -o /tmp/aws-emulator.rpm \"https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest/aws-emulator-$(uname -m).rpm\""
+                            .run("curl -fsSL -o /tmp/aws-emulator.rpm \"https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-" + AWS_EMULATOR_VERSION + "-1-$(uname -m).rpm\""
                                     + " && rpm -i /tmp/aws-emulator.rpm"
                                     + " && rm /tmp/aws-emulator.rpm")
                             .build()))
@@ -61,7 +63,7 @@ class S3RepositoryTest {
     }
 
     // 証明書の対象ホストに合わせつつ、SDK にパス形式を使わせるため 127.0.0.1 で接続する。
-    // AWS Emulator は仮想ホスト形式に対応しないため、IP アドレスによる指定を必須とする。
+    // 証明書がバケット名入りのホスト名を対象にせず仮想ホスト形式では TLS 検証が通らないため、パス形式を必須とする。
     static String endpoint() {
         return "https://127.0.0.1:" + awsEmulator.getMappedPort(PORT);
     }

@@ -63,13 +63,15 @@ services:
   aws-emulator:
     # AWS Emulator の公式イメージがなく Dockerfile を置かずに済ませるため、dockerfile_inline で定義する。
     # ビルド時に RPM を導入してキャッシュを残し、毎回の再ダウンロードを防ぐ。
-    # LTS の最新版を取り込むには、キャッシュを無効化して再ビルドする。
+    # 手元と CI で同じバージョンを使うため、AWS_EMULATOR_VERSION でバージョンを固定する。
+    # バージョンを上げるときは、2 つのテストクラスの AWS_EMULATOR_VERSION も同じ値に変える。
     # uname -m でアーキテクチャごとの RPM を切り替える。
     build:
       context: ./aws-emulator
       dockerfile_inline: |
         FROM public.ecr.aws/amazonlinux/amazonlinux:2023-minimal
-        RUN curl -fsSL -o /tmp/aws-emulator.rpm "https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest/aws-emulator-$$(uname -m).rpm" \
+        ARG AWS_EMULATOR_VERSION=1.0.1046
+        RUN curl -fsSL -o /tmp/aws-emulator.rpm "https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-$${AWS_EMULATOR_VERSION}-1-$$(uname -m).rpm" \
             && rpm -i /tmp/aws-emulator.rpm \
             && rm /tmp/aws-emulator.rpm
     command: ["sh", "/aws-emulator/start.sh", "jjug-ccc-2025"]
