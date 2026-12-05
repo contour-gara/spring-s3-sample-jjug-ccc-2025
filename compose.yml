@@ -16,8 +16,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
-      aws-emulator:
-        condition: service_healthy
+      aws-emulator-init:
+        condition: service_completed_successfully
     volumes:
       - aws-emulator:/aws-emulator:ro
     environment:
@@ -61,20 +61,9 @@ services:
       start_period: 30s
 
   aws-emulator:
-    # AWS Emulator の公式イメージがなく Dockerfile を置かずに済ませるため、dockerfile_inline で定義する。
-    # ビルド時に RPM を導入してキャッシュを残し、毎回の再ダウンロードを防ぐ。
-    # 手元と CI で同じバージョンを使うため、AWS_EMULATOR_VERSION でバージョンを固定する。
-    # バージョンを上げるときは、2 つのテストクラスの AWS_EMULATOR_VERSION も同じ値に変える。
-    # uname -m でアーキテクチャごとの RPM を切り替える。
+    # テストと同じイメージを使うため、aws-emulator/Dockerfile からビルドする。
     build:
       context: ./aws-emulator
-      dockerfile_inline: |
-        FROM public.ecr.aws/amazonlinux/amazonlinux:2023-minimal
-        ARG AWS_EMULATOR_VERSION=1.0.1046
-        RUN curl -fsSL -o /tmp/aws-emulator.rpm "https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-$${AWS_EMULATOR_VERSION}-1-$$(uname -m).rpm" \
-            && rpm -i /tmp/aws-emulator.rpm \
-            && rm /tmp/aws-emulator.rpm
-    command: ["sh", "/aws-emulator/start.sh", "jjug-ccc-2025"]
     networks:
       default:
         aliases:
@@ -83,16 +72,33 @@ services:
       - 127.0.0.1:9297:9297
       - 8080:8080
     healthcheck:
-      test: ["CMD", "test", "-f", "/tmp/ready"]
+      test: ["CMD", "curl", "-sf", "--cacert", "/root/.aws/emulator/9297/ca.pem", "https://127.0.0.1:9297/__admin/health"]
       interval: 5s
       timeout: 5s
       retries: 3
       start_period: 30s
     volumes:
-      - ./aws-emulator/start.sh:/aws-emulator/start.sh:ro
       - aws-emulator:/root/.aws/emulator
+
+  aws-emulator-init:
+    # エミュレータの起動後にバケットを作るため、init_s3.sh を一度だけ実行して終了する。
+    # 証明書の対象ホストである 127.0.0.1 で接続するため、aws-emulator とネットワークを共有する。
+    image: amazon/aws-cli:2.43.3
+    network_mode: service:aws-emulator
+    entrypoint: ["bash", "/init_s3.sh"]
+    depends_on:
+      aws-emulator:
+        condition: service_healthy
+    volumes:
+      - ./init_s3.sh:/init_s3.sh:ro
+      - aws-emulator:/aws-emulator:ro
     environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
       AWS_REGION: ap-northeast-1
+      AWS_ENDPOINT_URL: https://127.0.0.1:9297
+      # 起動ごとに作られる自己署名証明書を信頼させるため、ボリューム経由で CA 証明書を指定する。
+      AWS_CA_BUNDLE: /aws-emulator/9297/ca.pem
 
 volumes:
   aws-emulator:

@@ -15,7 +15,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.ImageFromDockerfile;
-import org.testcontainers.utility.MountableFile;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
@@ -28,22 +27,12 @@ class S3RepositoryTest {
     static final String REGION = "ap-northeast-1";
     static final String ACCESS_KEY_ID = "test";
     static final String SECRET_KEY = "test";
-    // compose.yml と同じイメージを組み立てるため、compose.yml の AWS_EMULATOR_VERSION と同じ値にする。
-    static final String AWS_EMULATOR_VERSION = "1.0.1046";
 
-    // Dockerfile を置かずに、compose.yml と同一のイメージをテストコード内で組み立てる。
+    // compose.yml と同じイメージを使うため、aws-emulator/Dockerfile からビルドする。
     // テスト終了時にイメージを保持して次回テストでの RPM 再ダウンロードを防ぐため、第 2 引数を false とする。
-    // 起動処理は compose と揃えるため、aws-emulator/start.sh を共用する。
     static GenericContainer<?> awsEmulator = new GenericContainer<>(
             new ImageFromDockerfile("spring-s3-sample-aws-emulator", false)
-                    .withDockerfileFromBuilder(builder -> builder
-                            .from("public.ecr.aws/amazonlinux/amazonlinux:2023-minimal")
-                            .run("curl -fsSL -o /tmp/aws-emulator.rpm \"https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-" + AWS_EMULATOR_VERSION + "-1-$(uname -m).rpm\""
-                                    + " && rpm -i /tmp/aws-emulator.rpm"
-                                    + " && rm /tmp/aws-emulator.rpm")
-                            .build()))
-            .withCopyFileToContainer(MountableFile.forHostPath("../aws-emulator/start.sh"), "/aws-emulator/start.sh")
-            .withCommand("sh", "/aws-emulator/start.sh")
+                    .withDockerfile(Path.of("../aws-emulator/Dockerfile")))
             .withExposedPorts(PORT)
             .waitingFor(Wait.forHttps("/__admin/health").allowInsecure());
 
